@@ -1,27 +1,34 @@
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework.routers import DefaultRouter
-from automlapp.views import loadData, trainModel, getAllModels, infer, getModel, getModelDataset, login, register, is_valid_token, batchPredict
+from rest_framework_simplejwt.views import (
+    TokenObtainPairView,
+    TokenRefreshView,
+)
+from automlapp.api_views import ModelEntryViewSet
 from automlapp.db_views import DBConnectionViewSet
-from automlapp.api_views import APIKeyViewSet, api_infer
+from automlapp.api_key_views import APIKeyViewSet
+from automlapp.auth_views import RegisterView
+from aiapp.api_views import ReportViewSet, ChartViewSet, DashboardViewSet, DataProfileViewSet, TaskStatusViewSet
 
 router = DefaultRouter()
-router.register(r'db_connection', DBConnectionViewSet, basename='db_connection')
-router.register(r'apikeys', APIKeyViewSet, basename='apikey')
+router.register(r'models', ModelEntryViewSet, basename='model')
+router.register(r'db-connections', DBConnectionViewSet, basename='db-connection')
+router.register(r'api-keys', APIKeyViewSet, basename='api-key')
+router.register(r'reports', ReportViewSet, basename='report')
+router.register(r'charts', ChartViewSet, basename='chart')
+router.register(r'dashboards', DashboardViewSet, basename='dashboard')
+router.register(r'data-profiles', DataProfileViewSet, basename='data-profile')
+router.register(r'tasks', TaskStatusViewSet, basename='task-status')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('loadData/', loadData, name='loadData'),
-    path('trainModel/', trainModel, name='trainModel'),
-    path('getAllModels/', getAllModels, name='getAllModels'),
-    path('infer/', infer, name='infer'),
-    path('getModel/', getModel, name='getModel'),
-    path('getModelDataset/', getModelDataset, name='getModelDataset'),
-    path('login/', login, name='login'),
-    path('register/', register, name='register'),
-    path('isAuthenticated/', is_valid_token, name='isAuthenticated'),
-    path('aiapp/', include('aiapp.urls')),
-    path('automlapp/batch_predict/',batchPredict , name='batchPredict'),
-    path('api/infer/', api_infer, name='api_infer'),
-    path('api/', include(router.urls)),
+
+    # API v1
+    path('api/v1/', include([
+        path('', include(router.urls)),
+        path('auth/register/', RegisterView.as_view(), name='auth_register'),
+        path('auth/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+        path('auth/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    ])),
 ]

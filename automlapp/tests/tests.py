@@ -1,7 +1,7 @@
 from django.test import TestCase
 import pytest
 import pandas as pd
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, ExtraTreesClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn import svm
 import xgboost as xgb
@@ -47,17 +47,17 @@ def test_selectBestModel():
     df = Preprocess('Outcome').fit_transform(df)
     df = FeatureEngineer('Outcome').fit_transform(df)
 
-    optimizer = RandomSearchOptimizer(task=Task.CLASSIFICATION, time_budget=10, metric=Metric.ACCURACY)
+    optimizer = RandomSearchOptimizer(task=Task.CLASSIFICATION, time_budget=10)
 
-    optimizer.fit(df, 'Outcome', fast_mode=True)
-    best_model = optimizer.getOptimalModel()
-    accuracy = optimizer.getMetricValue()
+    optimizer.fit(df.drop('Outcome', axis=1), df['Outcome'])
+    best_model = optimizer.get_optimal_model()
+    accuracy = optimizer.get_metric_value()
     print(best_model.__class__.__name__)
 
     assert best_model is not None, "The best model should not be None"
 
     print(best_model)
-    assert isinstance(best_model, (RandomForestClassifier, xgb.XGBClassifier, svm.SVC, LogisticRegression)), \
+    assert isinstance(best_model, (RandomForestClassifier, ExtraTreesClassifier, xgb.XGBClassifier, svm.SVC, LogisticRegression)), \
         "The best model should be one of the defined classifiers"
 
     assert accuracy > 0, \
