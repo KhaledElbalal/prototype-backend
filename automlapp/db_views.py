@@ -1,16 +1,13 @@
-
-from rest_framework import viewsets, status
-from rest_framework.response import Response
+from rest_framework import viewsets, status, permissions
 from rest_framework.decorators import action
+from rest_framework.response import Response
 from sqlalchemy import create_engine, inspect
 import pandas as pd
-from django.core.files.base import ContentFile
 import io
-from .views import _process_uploaded_data
-from .authentication import JWTAuthentication
+from .api_views import _process_uploaded_data_internal
 
 class DBConnectionViewSet(viewsets.ViewSet):
-    authentication_classes = [JWTAuthentication]
+    permission_classes = [permissions.IsAuthenticated]
 
     @action(detail=False, methods=['post'])
     def test_connection(self, request):
@@ -19,8 +16,8 @@ class DBConnectionViewSet(viewsets.ViewSet):
             engine = create_engine(
                 f"postgresql://{db_details['user']}:{db_details['password']}@{db_details['host']}:{db_details['port']}/{db_details['database']}"
             )
-            connection = engine.connect()
-            connection.close()
+            with engine.connect() as connection:
+                pass
             return Response({'success': True, 'message': 'Connection successful'})
         except Exception as e:
             return Response({'success': False, 'message': str(e)}, status=status.HTTP_400_BAD_REQUEST)
@@ -71,8 +68,7 @@ class DBConnectionViewSet(viewsets.ViewSet):
             df.to_csv(csv_buffer, index=False)
             csv_buffer.seek(0)
             
-            # Use the refactored function
-            return _process_uploaded_data(csv_buffer, request.user)
+            return _process_uploaded_data_internal(csv_buffer, request.user)
 
         except Exception as e:
             return Response({'success': False, 'message': str(e)}, status=status.HTTP_400_BAD_REQUEST)

@@ -1,51 +1,52 @@
 # tests/test_views.py
 import pytest
 from django.urls import reverse
-from django.test import Client
+from rest_framework.test import APIClient
 from django.core.files.uploadedfile import SimpleUploadedFile
-from automlapp.models import ModelEntry
-import pandas as pd
-import os
-from django.conf import settings
+from automlapp.models import ModelEntry, User
 from django.core.files.storage import default_storage
-from django.core.files.base import ContentFile
 import io
 
+@pytest.fixture
+def api_client():
+    return APIClient()
+
+@pytest.fixture
+def test_user(db):
+    return User.objects.create_user(username='testuser', password='password123', email='test@example.com')
+
 @pytest.mark.django_db
-def test_load_data_view(mocker):
-    client = Client()
+def test_load_data_view(api_client, test_user):
+    api_client.force_authenticate(user=test_user)
     
     # Create a sample CSV file for testing
     sample_data = "feature1,feature2,target\n1,2,A\n3,4,B\n5,6,A"
     sample_file = SimpleUploadedFile("test.csv", sample_data.encode('utf-8'), content_type="text/csv")
     
-    # Mock the necessary functions
-    mocker.patch('automlapp.views.jwt_authenticated', lambda x: x)  # Mock authentication
-    
-    # Send POST request to loadData endpoint with the sample file
-    response = client.post(reverse('loadData'), {'file': sample_file})
+    # Send POST request to upload-data endpoint
+    url = reverse('model-upload-data')
+    response = api_client.post(url, {'file': sample_file}, format='multipart')
     
     # Check response
-    assert response.status_code == 200
+    assert response.status_code == 201
     data = response.json()
     
     # Assert that the response contains the correct keys
     assert data['success'] is True
-    assert 'data' in data
     assert 'id' in data
     
     # Verify that a new ModelEntry object has been created
     entry = ModelEntry.objects.get(id=data['id'])
     assert entry is not None
+    assert test_user.models.filter(id=entry.id).exists()
     
     # Clean up the CSV file saved during the test
     file_path = f'data/{entry.id}.csv'
     default_storage.delete(file_path)
 
-# tests/test_views.py
 @pytest.mark.django_db
-def test_train_model_view(mocker):
-    client = Client()
+def test_train_model_view(api_client, test_user, mocker):
+    api_client.force_authenticate(user=test_user)
     
     # Create a sample ModelEntry object for testing
     entry = ModelEntry.objects.create(
@@ -53,20 +54,20 @@ def test_train_model_view(mocker):
         description="",
         task="",
         target_variable="",
-        list_of_features=['feature1', 'feature2'],
+        list_of_features='{"feature1": "numerical", "feature2": "numerical"}',
         status="Data Loaded",
         model_name="",
         evaluation_metric="",
         evaluation_metric_value=0
     )
+    test_user.models.add(entry)
     
     # Mock the Celery task to avoid actually running it during the test
     mocker.patch('automlapp.tasks.train_model_task.delay')
-    mocker.patch('automlapp.views.jwt_authenticated', lambda x: x)  # Mock authentication
 
-    # Send POST request to trainModel endpoint
-    response = client.post(reverse('trainModel'), {
-        'id': entry.id,
+    # Send POST request to train endpoint
+    url = reverse('model-train', kwargs={'pk': entry.id})
+    response = api_client.post(url, {
         'name': 'Test Model',
         'description': 'A test model',
         'task': 'classification',
